@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zeitkonto</title>
+<meta name="description" content="Arbeitszeiterfassung, Urlaubs-, Krank-, Seminar- und Schulkonto für den Handwerksbetrieb — läuft komplett im Browser, keine Daten verlassen das Gerät.">
+<meta name="theme-color" content="#22242A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Zeitkonto">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="icon" href="icon.svg">
+<style>
+:root{
+  --paper:#FAF7F2;
+  --paper-2:#F1ECE1;
+  --ink:#22242A;
+  --ink-soft:#63697A;
+  --line:#E2DBCB;
+  --copper:#C1652A;
+  --copper-dark:#8F4816;
+  --copper-light:#F0D3B8;
+  --good:#3C6E47;
+  --bad:#A63A2E;
+  --card:#FFFFFF;
+  --radius:14px;
+  --shadow:0 1px 2px rgba(30,20,10,.05), 0 8px 20px rgba(30,20,10,.05);
+  font-size:16px;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:
+    radial-gradient(1100px 420px at 90% -10%, rgba(193,101,42,.07), transparent 60%),
+    var(--paper);
+  color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  min-height:100vh;
+  padding-bottom:50px;
+}
+h1,h2,h3{font-weight:800; letter-spacing:-0.015em; margin:0 0 4px 0;}
+.mono, .num{font-variant-numeric:tabular-nums; font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;}
+button{font-family:inherit; cursor:pointer;}
+input,select{font-family:inherit; font-size:1em;}
+
+/* ---------- Top bar ---------- */
+.topbar{
+  background:linear-gradient(135deg,#22242A 0%,#2E323B 100%);
+  color:var(--paper);
+  padding:16px 20px 12px 20px;
+  position:sticky; top:0; z-index:50;
+  box-shadow:0 2px 16px rgba(0,0,0,.18);
+  border-bottom:3px solid var(--copper);
+}
+.topbar-inner{max-width:1180px; margin:0 auto;}
+.topbar .brand{display:flex; align-items:center; gap:11px;}
+.topbar .brand svg{flex:0 0 auto;}
+.topbar .brand-text{display:flex; flex-direction:column; line-height:1.1;}
+.topbar .brand-text .app-name{font-size:1.28rem; font-weight:800; letter-spacing:-0.02em;}
+.topbar .brand-text .app-sub{font-size:.7rem; color:var(--copper-light); text-transform:uppercase; letter-spacing:.09em;}
+.employee-select{
+  margin-top:12px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;
+}
+.employee-select select{
+  background:rgba(255,255,255,.09); color:var(--paper); border:1px solid rgba(255,255,255,.25);
+  border-radius:9px; padding:8px 11px; flex:1; min-width:150px;
+}
+.employee-select option{color:#000;}
+.balance-pill{
+  background:rgba(255,255,255,.09); border:1px solid rgba(255,255,255,.22);
+  border-radius:20px; padding:7px 13px; font-size:.85rem; white-space:nowrap;
+}
+.balance-pill b{color:var(--copper-light);}
+
+.tabs{display:flex; gap:2px; margin-top:13px; overflow-x:auto;}
+.tabs button{
+  background:transparent; border:none; color:rgba(255,255,255,.55);
+  padding:10px 13px; font-size:.86rem; font-weight:700; border-bottom:3px solid transparent;
+  white-space:nowrap;
+}
+.tabs button.active{color:var(--paper); border-bottom-color:var(--copper);}
+
+main{max-width:1180px; margin:0 auto; padding:18px 20px;}
+.view{display:none;}
+.view.active{display:block;}
+
+.card{
+  background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+  padding:18px 20px; margin-bottom:18px; box-shadow:var(--shadow);
+}
+.card h2{font-size:1.1rem;}
+.card h3{font-size:.95rem; color:var(--ink-soft); font-weight:700;}
+
+.row-flex{display:flex; gap:10px; align-items:center; flex-wrap:wrap;}
+.spacer{flex:1;}
+
+.btn{
+  border-radius:9px; border:1px solid var(--line); background:var(--paper-2);
+  padding:9px 15px; font-weight:700; font-size:.88rem; color:var(--ink);
+  transition:transform .05s ease;
+}
+.btn:active{transform:translateY(1px);}
+.btn-primary{background:var(--copper); border-color:var(--copper-dark); color:#fff; box-shadow:0 3px 10px rgba(193,101,42,.3);}
+.btn-danger{background:#fff; border-color:var(--bad); color:var(--bad);}
+.btn-ghost{background:transparent; border-color:transparent;}
+.btn-sm{padding:6px 11px; font-size:.78rem;}
+
+label{font-size:.72rem; color:var(--ink-soft); font-weight:700; text-transform:uppercase; letter-spacing:.04em; display:block; margin-bottom:4px;}
+input[type=text], input[type=number], input[type=time], input[type=date], input[type=month]{
+  border:1px solid var(--line); border-radius:8px; padding:9px 10px; width:100%; background:#fff;
+}
+input:focus, select:focus{outline:2px solid var(--copper-light); outline-offset:1px;}
+.field{margin-bottom:11px;}
+.field-row{display:flex; gap:12px; flex-wrap:wrap;}
+.field-row .field{flex:1; min-width:150px;}
+
+/* layout: tracking view = table + sidebar on wide screens */
+.tracking-layout{display:flex; flex-direction:column; gap:18px;}
+@media(min-width:980px){
+  .tracking-layout{flex-direction:row; align-items:flex-start;}
+  .tracking-main{flex:2.4; min-width:0;}
+  .tracking-side{flex:1; min-width:270px; position:sticky; top:190px;}
+}
+
+/* month nav */
+.month-nav{display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;}
+.month-nav .label{font-size:1.2rem; font-weight:800;}
+.month-nav button{background:var(--ink); color:#fff; border:none; width:38px; height:38px; border-radius:9px; font-size:1.15rem;}
+
+table{width:100%; border-collapse:collapse; font-size:.85rem;}
+th{
+  text-align:left; font-size:.66rem; text-transform:uppercase; letter-spacing:.05em;
+  color:var(--ink-soft); border-bottom:1px solid var(--line); padding:7px 6px;
+}
+td{padding:6px 6px; border-bottom:1px solid var(--paper-2); vertical-align:middle;}
+tr.weekend td{background:#F7F0E4;}
+tr.holiday td{background:var(--copper-light);}
+tr.type-urlaub td{background:#E6F0E9;}
+tr.type-krank td{background:#F7E3E0;}
+tr.type-seminar td{background:#E4EBF7;}
+tr.type-schule td{background:#F0E8F7;}
+.daylabel{white-space:nowrap;}
+.daylabel .wd{color:var(--ink-soft); font-size:.72rem; display:block;}
+.tag{
+  display:inline-block; font-size:.63rem; font-weight:700; text-transform:uppercase;
+  padding:2px 6px; border-radius:5px; background:var(--copper-dark); color:#fff; letter-spacing:.02em;
+}
+select.typesel{padding:5px 6px; border-radius:7px; border:1px solid var(--line); background:#fff; font-size:.78rem; min-width:100px;}
+input.timein{width:74px; padding:5px; border-radius:7px; border:1px solid var(--line);}
+input.pausein{width:58px; padding:5px; border-radius:7px; border:1px solid var(--line);}
+td.num{text-align:right; font-weight:700;}
+.diff-pos{color:var(--good);}
+.diff-neg{color:var(--bad);}
+
+.summary-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-top:16px;}
+@media(min-width:520px){.summary-grid{grid-template-columns:repeat(4,1fr);}}
+.summary-box{background:var(--paper-2); border-radius:10px; padding:11px 13px;}
+.summary-box .k{font-size:.66rem; text-transform:uppercase; color:var(--ink-soft); font-weight:700; letter-spacing:.03em;}
+.summary-box .v{font-size:1.18rem; font-weight:800; margin-top:2px;}
+
+/* sidebar year-to-date cards */
+.ytd-card{border-radius:var(--radius); border:1px solid var(--line); overflow:hidden; background:#fff; margin-bottom:14px; box-shadow:var(--shadow);}
+.ytd-card .hd{padding:10px 14px; color:#fff; display:flex; justify-content:space-between; align-items:center; font-weight:700; font-size:.88rem;}
+.ytd-card.urlaub .hd{background:#3C6E47;}
+.ytd-card.krank .hd{background:#A63A2E;}
+.ytd-card.seminar .hd{background:#33538C;}
+.ytd-card.schule .hd{background:#6B3F91;}
+.ytd-card .bd{padding:10px 14px; font-size:.82rem; color:var(--ink-soft);}
+.ytd-card .bignum{font-size:1.5rem; font-weight:800; color:var(--ink); font-variant-numeric:tabular-nums;}
+.ytd-note{font-size:.78rem; color:var(--ink-soft); padding:0 2px 4px;}
+
+/* category lists used in yearly PDF preview (kept for print) */
+.cat-grid{display:grid; grid-template-columns:1fr; gap:14px;}
+@media(min-width:640px){.cat-grid{grid-template-columns:1fr 1fr;}}
+.cat-card{border-radius:var(--radius); border:1px solid var(--line); overflow:hidden; background:#fff;}
+.cat-card .hd{padding:10px 14px; color:#fff; display:flex; justify-content:space-between; align-items:center;}
+.cat-card.urlaub .hd{background:#3C6E47;}
+.cat-card.krank .hd{background:#A63A2E;}
+.cat-card.seminar .hd{background:#33538C;}
+.cat-card.schule .hd{background:#6B3F91;}
+.cat-card .hd .count{font-size:1.3rem; font-weight:800;}
+.cat-card .body{padding:10px 14px; max-height:220px; overflow-y:auto;}
+.cat-card ul{list-style:none; margin:0; padding:0;}
+.cat-card li{display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px solid var(--paper-2); font-size:.85rem;}
+.cat-card li:last-child{border-bottom:none;}
+.cat-card .empty{color:var(--ink-soft); font-size:.85rem; padding:8px 0;}
+
+/* employees view */
+.emp-card{border:1px solid var(--line); border-radius:var(--radius); padding:16px 18px; margin-bottom:14px; background:#fff;}
+.emp-card .emp-head{display:flex; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap;}
+.emp-card .emp-head input[type=text]{font-size:1.05rem; font-weight:800; border:none; background:transparent; padding:2px 0; width:auto; flex:1; min-width:160px;}
+.emp-card .emp-head input[type=text]:focus{outline:none; border-bottom:2px solid var(--copper);}
+.emp-grid{display:grid; grid-template-columns:1fr 1fr; gap:12px;}
+@media(min-width:640px){.emp-grid{grid-template-columns:repeat(3,1fr);}}
+.active-badge{background:var(--copper); color:#fff; font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; padding:3px 9px; border-radius:12px;}
+
+.hint{font-size:.8rem; color:var(--ink-soft); line-height:1.55;}
+.divider{height:1px; background:var(--line); margin:16px 0;}
+
+footer.credits{max-width:1180px; margin:0 auto; padding:22px 20px 44px; font-size:.72rem; color:var(--ink-soft); text-align:center;}
+
+/* print */
+#print-area{display:none;}
+@media print{
+  body *{visibility:hidden;}
+  #print-area, #print-area *{visibility:visible;}
+  #print-area{display:block; position:absolute; left:0; top:0; width:100%; padding:0;}
+  .no-print{display:none !important;}
+}
+#print-area h1{font-size:1.3rem; margin-bottom:2px;}
+#print-area .stammdaten{font-size:.82rem; margin-bottom:14px; line-height:1.6;}
+#print-area .stammdaten b{display:inline-block; min-width:130px;}
+#print-area table{font-size:.8rem;}
+#print-area th, #print-area td{border:1px solid #999; padding:4px 6px;}
+.sig-row{display:flex; gap:40px; margin-top:50px;}
+.sig-line{flex:1; border-top:1px solid #333; padding-top:4px; font-size:.75rem;}
+.cat-summary-print{display:flex; gap:24px; margin:14px 0; flex-wrap:wrap;}
+.cat-summary-print div{font-size:.85rem;}
+.cat-summary-print b{display:block; font-size:1.1rem;}
+</style>
+</head>
+<body>
+
+<div class="topbar no-print">
+ <div class="topbar-inner">
+  <div class="brand">
+    <svg width="30" height="30" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="15" cy="15" r="14" stroke="#C1652A" stroke-width="2"/>
+      <path d="M15 6 L15 14 L20 14" stroke="#FAF7F2" stroke-width="2" stroke-linecap="round" fill="none"/>
+      <circle cx="15" cy="15" r="1.6" fill="#C1652A"/>
+    </svg>
+    <div class="brand-text">
+      <span class="app-name">Zeitkonto</span>
+      <span class="app-sub">Arbeitszeit &amp; Konto im Blick</span>
+    </div>
+    <div class="spacer"></div>
+    <div class="balance-pill" id="balancePill">–</div>
+  </div>
+  <div class="employee-select">
+    <select id="employeeSelect"></select>
+  </div>
+  <div class="tabs">
+    <button data-view="tracking" class="active">Zeiterfassung</button>
+    <button data-view="employees">Mitarbeiter</button>
+    <button data-view="backup">Sicherung</button>
+  </div>
+ </div>
+</div>
+
+<main>
+
+  <!-- ===== Zeiterfassung ===== -->
+  <section class="view active" id="view-tracking">
+    <div class="tracking-layout">
+      <div class="tracking-main">
+        <div class="card no-print">
+          <div class="month-nav">
+            <button id="prevMonth">‹</button>
+            <div class="label" id="monthLabel">–</div>
+            <button id="nextMonth">›</button>
+          </div>
+          <div style="overflow-x:auto;">
+            <table id="monthTable">
+              <thead>
+                <tr>
+                  <th>Tag</th><th>Beginn</th><th>Ende</th><th>Pause</th><th class="num">Ist</th><th class="num">Soll</th><th class="num">Diff.</th><th>Bemerkung</th>
+                </tr>
+              </thead>
+              <tbody id="monthBody"></tbody>
+            </table>
+          </div>
+          <div class="summary-grid">
+            <div class="summary-box"><div class="k">Soll (Monat)</div><div class="v num" id="sumSoll">0,0 h</div></div>
+            <div class="summary-box"><div class="k">Ist (Monat)</div><div class="v num" id="sumIst">0,0 h</div></div>
+            <div class="summary-box"><div class="k">Differenz (Monat)</div><div class="v num" id="sumDiff">0,0 h</div></div>
+            <div class="summary-box"><div class="k">Kontostand (kumuliert)</div><div class="v num" id="sumCum">0,0 h</div></div>
+          </div>
+          <p class="hint" style="margin-top:12px;">Tage ohne Eintrag zählen nicht mit — kein automatisches Minus. Feiertage in Hessen sind eingebaut und markiert. Die Pause wird bei „Ist" automatisch abgezogen und wirkt sich direkt auf die Differenz aus. PDF-Berichte findest du unter „Sicherung".</p>
+        </div>
+      </div>
+      <div class="tracking-side no-print">
+        <div class="ytd-card urlaub">
+          <div class="hd"><span>Urlaub</span></div>
+          <div class="bd">
+            <span class="bignum" id="ytdUrlaubGenommen">0</span> genommen · <span class="bignum" id="ytdUrlaubOffen">0</span> offen
+            <div class="ytd-note" id="ytdUrlaubNote">von 0 Tagen Anspruch</div>
+          </div>
+        </div>
+        <div class="ytd-card krank">
+          <div class="hd"><span>Krankheitstage</span></div>
+          <div class="bd"><span class="bignum" id="ytdKrank">0</span> Tage seit Jahresbeginn</div>
+        </div>
+        <div class="ytd-card seminar">
+          <div class="hd"><span>Seminartage</span></div>
+          <div class="bd"><span class="bignum" id="ytdSeminar">0</span> Tage seit Jahresbeginn</div>
+        </div>
+        <div class="ytd-card schule">
+          <div class="hd"><span>Schultage</span></div>
+          <div class="bd"><span class="bignum" id="ytdSchule">0</span> Tage seit Jahresbeginn</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Mitarbeiter ===== -->
+  <section class="view" id="view-employees">
+    <div class="card">
+      <h2>Mitarbeiter</h2>
+      <p class="hint">Stammdaten wie Eintrittsdatum und Anschrift sind wichtig für die Bilanz und erscheinen auf den PDF-Berichten.</p>
+      <div id="empList"></div>
+      <div class="divider"></div>
+      <h3>Neuen Mitarbeiter anlegen</h3>
+      <div class="field-row">
+        <div class="field"><label>Name</label><input type="text" id="newEmpName" placeholder="z. B. Max Mustermann"></div>
+        <div class="field"><label>Berufsbezeichnung</label><input type="text" id="newEmpBeruf" placeholder="z. B. Elektroniker"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Geburtstag</label><input type="date" id="newEmpGeburtstag"></div>
+        <div class="field"><label>Eintrittsdatum</label><input type="date" id="newEmpEintritt"></div>
+      </div>
+      <div class="field-row">
+        <div class="field" style="flex:2;"><label>Straße &amp; Hausnummer</label><input type="text" id="newEmpStrasse" placeholder="z. B. Musterweg 12"></div>
+        <div class="field"><label>PLZ</label><input type="text" id="newEmpPlz" placeholder="z. B. 63456"></div>
+        <div class="field"><label>Wohnort</label><input type="text" id="newEmpOrt" placeholder="z. B. Hanau"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Sollstunden / Werktag</label><input type="number" id="newEmpSoll" value="8" min="0" step="0.25"></div>
+        <div class="field"><label>Urlaubsanspruch / Jahr</label><input type="number" id="newEmpUrlaub" value="30" min="0" step="0.5"></div>
+      </div>
+      <button class="btn btn-primary" id="addEmpBtn">+ Mitarbeiter anlegen</button>
+    </div>
+  </section>
+
+  <!-- ===== Sicherung ===== -->
+  <section class="view" id="view-backup">
+
+    <div class="card">
+      <h2>Monatsbericht</h2>
+      <p class="hint">Mitarbeiter und Monat wählen, dann als PDF sichern (im Druckdialog als Ziel „Als PDF speichern" wählen).</p>
+      <div class="field-row" style="margin-top:10px;">
+        <div class="field"><label>Mitarbeiter</label><select id="reportEmpMonth"></select></div>
+        <div class="field"><label>Monat</label><input type="month" id="reportMonthInput"></div>
+      </div>
+      <button class="btn btn-primary" id="monthPdfBtn">📄 Monatsbericht als PDF</button>
+    </div>
+
+    <div class="card">
+      <h2>Jahresübersicht</h2>
+      <p class="hint">Urlaub, Krankheit, Seminare und Schultage eines Mitarbeiters für ein ganzes Jahr als PDF.</p>
+      <div class="field-row" style="margin-top:10px;">
+        <div class="field"><label>Mitarbeiter</label><select id="reportEmpYear"></select></div>
+        <div class="field"><label>Jahr</label><input type="number" id="reportYearInput" min="2000" step="1"></div>
+      </div>
+      <button class="btn btn-primary" id="yearPdfBtn">📄 Jahresübersicht als PDF</button>
+    </div>
+
+    <div class="card">
+      <h2>Datensicherung</h2>
+      <p class="hint">Alle Daten bleiben nur auf diesem Gerät (im Browser gespeichert). Regelmäßig sichern, damit bei einem Gerätewechsel nichts verloren geht.</p>
+      <div class="row-flex" style="margin-top:14px;">
+        <button class="btn btn-primary" id="exportBtn">⬇ Daten sichern</button>
+        <button class="btn" id="importBtn">⬆ Daten wiederherstellen</button>
+        <input type="file" id="importFile" accept="application/json" style="display:none;">
+      </div>
+      <div class="divider"></div>
+      <p class="hint" id="backupInfo"></p>
+    </div>
+
+  </section>
+
+</main>
+
+<footer class="credits no-print">Zeitkonto · alle Daten lokal auf dem Gerät · Hessen-Feiertage automatisch berücksichtigt</footer>
+
+<!-- printable report area -->
+<div id="print-area">
+  <h1 id="printTitle">Bericht</h1>
+  <div class="stammdaten" id="printStamm"></div>
+  <div id="printMonthWrap">
+    <table id="printTable"><thead><tr><th>Tag</th><th>Beginn</th><th>Ende</th><th>Pause</th><th>Ist</th><th>Soll</th><th>Bemerkung</th></tr></thead><tbody></tbody></table>
+  </div>
+  <div id="printYearWrap" style="display:none;">
+    <div class="cat-summary-print" id="printCatSummary"></div>
+    <div id="printCatLists"></div>
+  </div>
+  <div class="sig-row">
+    <div class="sig-line">Datum, Unterschrift Mitarbeiter</div>
+    <div class="sig-line">Datum, Unterschrift Arbeitgeber</div>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+var STORE_KEY = "zeitkonto_data_v2";
+var WD = ["So","Mo","Di","Mi","Do","Fr","Sa"];
+var WD_FULL = ["Sonntag","Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag"];
+var MONTHS = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
+var TYPES = {urlaub:"Urlaub", krank:"Krank", seminar:"Seminar", schule:"Schule"};
+var CAT_LABEL = {urlaub:"Urlaubstage", krank:"Krankheitstage", seminar:"Seminartage", schule:"Schultage"};
+
+/* ---------- persistence ---------- */
+function migrateOld(){
+  try{
+    var oldRaw = localStorage.getItem("zeitkonto_data_v1");
+    if(oldRaw && !localStorage.getItem(STORE_KEY)){
+      var old = JSON.parse(oldRaw);
+      Object.keys(old.employees||{}).forEach(function(id){
+        var e = old.employees[id];
+        e.geburtstag=""; e.strasse=""; e.plz=""; e.ort=""; e.beruf=""; e.eintritt="";
+      });
+      localStorage.setItem(STORE_KEY, JSON.stringify(old));
+    }
+  }catch(e){}
+}
+migrateOld();
+
+function loadData(){
+  try{
+    var raw = localStorage.getItem(STORE_KEY);
+    if(raw) return JSON.parse(raw);
+  }catch(e){}
+  return {employees:{}, activeId:null, nextId:1};
+}
+function saveData(){ localStorage.setItem(STORE_KEY, JSON.stringify(DATA)); }
+
+var DATA = loadData();
+
+function ensureSeedEmployee(){
+  if(Object.keys(DATA.employees).length === 0){
+    var id = "e"+DATA.nextId++;
+    DATA.employees[id] = {name:"Mitarbeiter 1", soll:8, urlaubAnspruch:{}, entries:{},
+      geburtstag:"", strasse:"", plz:"", ort:"", beruf:"", eintritt:""};
+    DATA.activeId = id;
+    saveData();
+  }
+  if(!DATA.activeId || !DATA.employees[DATA.activeId]){
+    DATA.activeId = Object.keys(DATA.employees)[0];
+  }
+  Object.keys(DATA.employees).forEach(function(id){
+    var e = DATA.employees[id];
+    if(e.geburtstag===undefined) e.geburtstag="";
+    if(e.strasse===undefined) e.strasse="";
+    if(e.plz===undefined) e.plz="";
+    if(e.ort===undefined) e.ort="";
+    if(e.beruf===undefined) e.beruf="";
+    if(e.eintritt===undefined) e.eintritt="";
+  });
+}
+ensureSeedEmployee();
+
+function activeEmp(){ return DATA.employees[DATA.activeId]; }
+
+/* ---------- date helpers ---------- */
+function fmtDate(d){
+  var y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,"0"), day=String(d.getDate()).padStart(2,"0");
+  return y+"-"+m+"-"+day;
+}
+function parseDate(s){ var p=s.split("-"); return new Date(+p[0], +p[1]-1, +p[2]); }
+function daysInMonth(y,m){ return new Date(y, m+1, 0).getDate(); }
+function fmtHours(h){
+  var sign = h < -0.001 ? "-" : "";
+  var abs = Math.abs(h);
+  return sign + abs.toFixed(1).replace(".",",") + " h";
+}
+function fmtDeu(dateStr){
+  if(!dateStr) return "–";
+  var p = dateStr.split("-");
+  return p[2]+"."+p[1]+"."+p[0];
+}
+
+/* ---------- Hessen holidays ---------- */
+var holidayCache = {};
+function getEaster(year){
+  var a=year%19,b=Math.floor(year/100),c=year%100,d=Math.floor(b/4),e=b%4,
+      f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,
+      i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),
+      month=Math.floor((h+l-7*m+114)/31), day=((h+l-7*m+114)%31)+1;
+  return new Date(year, month-1, day);
+}
+function addDays(date,n){ var d=new Date(date); d.setDate(d.getDate()+n); return d; }
+function getHolidays(year){
+  if(holidayCache[year]) return holidayCache[year];
+  var easter = getEaster(year);
+  var h = {};
+  h[fmtDate(new Date(year,0,1))]  = "Neujahr";
+  h[fmtDate(addDays(easter,-2))]  = "Karfreitag";
+  h[fmtDate(addDays(easter,1))]   = "Ostermontag";
+  h[fmtDate(new Date(year,4,1))]  = "Tag der Arbeit";
+  h[fmtDate(addDays(easter,39))]  = "Christi Himmelfahrt";
+  h[fmtDate(addDays(easter,50))]  = "Pfingstmontag";
+  h[fmtDate(addDays(easter,60))]  = "Fronleichnam";
+  h[fmtDate(new Date(year,9,3))]  = "Tag der Deutschen Einheit";
+  h[fmtDate(new Date(year,11,25))]= "1. Weihnachtstag";
+  h[fmtDate(new Date(year,11,26))]= "2. Weihnachtstag";
+  holidayCache[year] = h;
+  return h;
+}
+
+/* ---------- day calc ---------- */
+function timeToMin(t){ if(!t) return null; var p=t.split(":"); return (+p[0])*60+(+p[1]); }
+function dayCalc(emp, dateStr){
+  var d = parseDate(dateStr);
+  var dow = d.getDay();
+  var holidays = getHolidays(d.getFullYear());
+  var isHoliday = !!holidays[dateStr];
+  var isWeekend = (dow===0 || dow===6);
+  var entry = emp.entries[dateStr];
+  var soll = 0, ist = 0, type = null;
+
+  if(entry && entry.type && entry.type !== "arbeit"){
+    type = entry.type;
+    soll = (isWeekend || isHoliday) ? 0 : emp.soll;
+    ist = soll;
+  } else if(entry && entry.start && entry.end){
+    type = "arbeit";
+    var s=timeToMin(entry.start), e=timeToMin(entry.end), pause=+(entry.pause||0);
+    ist = Math.max(0, (e - s - pause) / 60);
+    soll = (isWeekend || isHoliday) ? 0 : emp.soll;
+  } else {
+    soll = 0; ist = 0; type = null;
+  }
+  return {dow:dow, isHoliday:isHoliday, holidayName:holidays[dateStr], isWeekend:isWeekend, entry:entry, type:type, soll:soll, ist:ist, diff: ist-soll};
+}
+
+function cumulativeBalanceBefore(emp, year, month){
+  var total = 0;
+  var entryDates = Object.keys(emp.entries);
+  for(var i=0;i<entryDates.length;i++){
+    var ds = entryDates[i];
+    var d = parseDate(ds);
+    if(d.getFullYear() < year || (d.getFullYear()===year && d.getMonth() < month)){
+      total += dayCalc(emp, ds).diff;
+    }
+  }
+  return total;
+}
+
+function categoryDatesInYear(emp, year, cat, throughMonth){
+  var out = [];
+  Object.keys(emp.entries).forEach(function(ds){
+    var d = parseDate(ds);
+    if(d.getFullYear() !== year) return;
+    if(throughMonth !== undefined && d.getMonth() > throughMonth) return;
+    var entry = emp.entries[ds];
+    if(entry.type === cat) out.push({ds:ds, d:d});
+  });
+  out.sort(function(a,b){ return a.d - b.d; });
+  return out;
+}
+
+/* ---------- state ---------- */
+var view = "tracking";
+var trackYear, trackMonth;
+(function initDates(){
+  var now = new Date();
+  trackYear = now.getFullYear(); trackMonth = now.getMonth();
+})();
+
+/* ---------- rendering: top bar ---------- */
+function renderEmployeeSelect(){
+  var sel = document.getElementById("employeeSelect");
+  sel.innerHTML = "";
+  Object.keys(DATA.employees).forEach(function(id){
+    var opt = document.createElement("option");
+    opt.value = id; opt.textContent = DATA.employees[id].name;
+    if(id === DATA.activeId) opt.selected = true;
+    sel.appendChild(opt);
+  });
+  fillReportEmployeeSelects();
+}
+function fillReportEmployeeSelects(){
+  [document.getElementById("reportEmpMonth"), document.getElementById("reportEmpYear")].forEach(function(sel){
+    if(!sel) return;
+    var cur = sel.value;
+    sel.innerHTML = "";
+    Object.keys(DATA.employees).forEach(function(id){
+      var opt = document.createElement("option");
+      opt.value = id; opt.textContent = DATA.employees[id].name;
+      sel.appendChild(opt);
+    });
+    if(cur && DATA.employees[cur]) sel.value = cur; else sel.value = DATA.activeId;
+  });
+}
+function renderBalancePill(){
+  var emp = activeEmp();
+  var total = cumulativeBalanceBefore(emp, 9999, 0);
+  document.getElementById("balancePill").innerHTML = "Kontostand: <b>"+fmtHours(total)+"</b>";
+}
+
+/* ---------- rendering: tracking view ---------- */
+function renderTracking(){
+  var emp = activeEmp();
+  document.getElementById("monthLabel").textContent = MONTHS[trackMonth] + " " + trackYear;
+  var body = document.getElementById("monthBody");
+  body.innerHTML = "";
+  var n = daysInMonth(trackYear, trackMonth);
+  var sumSoll=0, sumIst=0;
+
+  for(var day=1; day<=n; day++){
+    var d = new Date(trackYear, trackMonth, day);
+    var ds = fmtDate(d);
+    var calc = dayCalc(emp, ds);
+    sumSoll += calc.soll; sumIst += calc.ist;
+
+    var tr = document.createElement("tr");
+    var cls = [];
+    if(calc.isWeekend) cls.push("weekend");
+    if(calc.isHoliday) cls.push("holiday");
+    if(calc.type && calc.type!=="arbeit") cls.push("type-"+calc.type);
+    tr.className = cls.join(" ");
+
+    var entry = emp.entries[ds] || {};
+    var curType = entry.type || "arbeit";
+
+    var tdDay = document.createElement("td");
+    tdDay.className = "daylabel";
+    tdDay.innerHTML = day+"."+(trackMonth+1)+".<span class='wd'>"+WD[calc.dow]+"</span>" + (calc.isHoliday ? "<span class='tag' style='margin-left:4px;'>"+calc.holidayName+"</span>" : "");
+    tr.appendChild(tdDay);
+
+    var tdStart = document.createElement("td");
+    var startIn = document.createElement("input");
+    startIn.type="time"; startIn.className="timein"; startIn.value = entry.start || "";
+    startIn.disabled = (curType !== "arbeit") || calc.isHoliday;
+    startIn.addEventListener("change", (function(ds){ return function(e){ setEntry(ds, {start:e.target.value}); };})(ds));
+    tdStart.appendChild(startIn); tr.appendChild(tdStart);
+
+    var tdEnd = document.createElement("td");
+    var endIn = document.createElement("input");
+    endIn.type="time"; endIn.className="timein"; endIn.value = entry.end || "";
+    endIn.disabled = (curType !== "arbeit") || calc.isHoliday;
+    endIn.addEventListener("change", (function(ds){ return function(e){ setEntry(ds, {end:e.target.value}); };})(ds));
+    tdEnd.appendChild(endIn); tr.appendChild(tdEnd);
+
+    var tdPause = document.createElement("td");
+    var pauseIn = document.createElement("input");
+    pauseIn.type="number"; pauseIn.min="0"; pauseIn.step="5"; pauseIn.className="pausein";
+    pauseIn.value = entry.pause || "";
+    pauseIn.placeholder="min";
+    pauseIn.disabled = (curType !== "arbeit") || calc.isHoliday;
+    pauseIn.addEventListener("change", (function(ds){ return function(e){ setEntry(ds, {pause:e.target.value}); };})(ds));
+    tdPause.appendChild(pauseIn); tr.appendChild(tdPause);
+
+    var tdIst = document.createElement("td"); tdIst.className="num"; tdIst.textContent = calc.ist ? calc.ist.toFixed(1).replace(".",",") : "–";
+    tr.appendChild(tdIst);
+    var tdSoll = document.createElement("td"); tdSoll.className="num"; tdSoll.textContent = calc.soll ? calc.soll.toFixed(1).replace(".",",") : "–";
+    tr.appendChild(tdSoll);
+    var tdDiff = document.createElement("td"); tdDiff.className="num "+(calc.diff>0.001?"diff-pos":(calc.diff<-0.001?"diff-neg":""));
+    tdDiff.textContent = calc.entry ? fmtHours(calc.diff).replace(" h","") : "–";
+    tr.appendChild(tdDiff);
+
+    var tdType = document.createElement("td");
+    var typeSel = document.createElement("select");
+    typeSel.className = "typesel";
+    var optNone = document.createElement("option"); optNone.value="arbeit"; optNone.textContent="–";
+    if(curType==="arbeit") optNone.selected = true;
+    typeSel.appendChild(optNone);
+    Object.keys(TYPES).forEach(function(tk){
+      var o = document.createElement("option"); o.value=tk; o.textContent=TYPES[tk];
+      if(tk===curType) o.selected=true;
+      typeSel.appendChild(o);
+    });
+    typeSel.disabled = calc.isHoliday;
+    typeSel.addEventListener("change", (function(ds){ return function(e){
+      setEntry(ds, {type: e.target.value});
+    };})(ds));
+    tdType.appendChild(typeSel);
+    tr.appendChild(tdType);
+
+    body.appendChild(tr);
+  }
+
+  var diffMonth = sumIst - sumSoll;
+  var prevCum = cumulativeBalanceBefore(emp, trackYear, trackMonth);
+  document.getElementById("sumSoll").textContent = fmtHours(sumSoll);
+  document.getElementById("sumIst").textContent = fmtHours(sumIst);
+  document.getElementById("sumDiff").textContent = fmtHours(diffMonth);
+  document.getElementById("sumCum").textContent = fmtHours(prevCum + diffMonth);
+  renderBalancePill();
+  renderYtdSidebar();
+}
+
+function renderYtdSidebar(){
+  var emp = activeEmp();
+  var anspruch = (emp.urlaubAnspruch && emp.urlaubAnspruch[trackYear] != null) ? emp.urlaubAnspruch[trackYear] : 30;
+  var urlaub = categoryDatesInYear(emp, trackYear, "urlaub", trackMonth).length;
+  var krank = categoryDatesInYear(emp, trackYear, "krank", trackMonth).length;
+  var seminar = categoryDatesInYear(emp, trackYear, "seminar", trackMonth).length;
+  var schule = categoryDatesInYear(emp, trackYear, "schule", trackMonth).length;
+
+  document.getElementById("ytdUrlaubGenommen").textContent = urlaub;
+  document.getElementById("ytdUrlaubOffen").textContent = Math.max(0, anspruch - urlaub);
+  document.getElementById("ytdUrlaubNote").textContent = "von "+String(anspruch).replace(".",",")+" Tagen Anspruch "+trackYear;
+  document.getElementById("ytdKrank").textContent = krank;
+  document.getElementById("ytdSeminar").textContent = seminar;
+  document.getElementById("ytdSchule").textContent = schule;
+}
+
+function setEntry(ds, patch){
+  var emp = activeEmp();
+  var cur = emp.entries[ds] || {type:"arbeit"};
+  var next = Object.assign({}, cur, patch);
+  if(next.type && next.type !== "arbeit"){
+    delete next.start; delete next.end; delete next.pause;
+  }
+  var hasContent = (next.type && next.type!=="arbeit") || next.start || next.end;
+  if(hasContent){ emp.entries[ds] = next; } else { delete emp.entries[ds]; }
+  saveData();
+  renderTracking();
+}
+
+/* ---------- rendering: employees view ---------- */
+function empField(id, key, label, type){
+  var val = DATA.employees[id][key] || "";
+  return "<div class='field'><label>"+label+"</label><input type='"+type+"' data-emp='"+id+"' data-key='"+key+"' value='"+val.replace(/'/g,"&#39;")+"'></div>";
+}
+function renderEmployees(){
+  var wrap = document.getElementById("empList");
+  wrap.innerHTML = "";
+  Object.keys(DATA.employees).forEach(function(id){
+    var e = DATA.employees[id];
+    var isActive = (id === DATA.activeId);
+    var div = document.createElement("div");
+    div.className = "emp-card";
+    div.innerHTML =
+      "<div class='emp-head'>"+
+        "<input type='text' data-emp='"+id+"' data-key='name' value='"+e.name.replace(/'/g,"&#39;")+"'>"+
+        (isActive ? "<span class='active-badge'>Aktiv</span>" : "<button class='btn btn-sm' data-use='"+id+"'>Auswählen</button>")+
+        "<button class='btn btn-sm btn-danger' data-del='"+id+"'>Löschen</button>"+
+      "</div>"+
+      "<div class='emp-grid'>"+
+        empField(id,"beruf","Berufsbezeichnung","text")+
+        empField(id,"geburtstag","Geburtstag","date")+
+        empField(id,"eintritt","Eintrittsdatum","date")+
+        empField(id,"strasse","Straße &amp; Hausnr.","text")+
+        empField(id,"plz","PLZ","text")+
+        empField(id,"ort","Wohnort","text")+
+        "<div class='field'><label>Sollstunden / Werktag</label><input type='number' step='0.25' min='0' data-emp='"+id+"' data-key='soll' value='"+e.soll+"'></div>"+
+        "<div class='field'><label>Urlaubsanspruch "+trackYear+"</label><input type='number' step='0.5' min='0' data-emp='"+id+"' data-key='urlaubAnspruch' value='"+((e.urlaubAnspruch&&e.urlaubAnspruch[trackYear]!=null)?e.urlaubAnspruch[trackYear]:30)+"'></div>"+
+      "</div>";
+    wrap.appendChild(div);
+  });
+
+  wrap.querySelectorAll("input[data-emp]").forEach(function(inp){
+    inp.addEventListener("change", function(){
+      var id = inp.dataset.emp, key = inp.dataset.key;
+      var emp = DATA.employees[id];
+      if(key === "urlaubAnspruch"){
+        if(!emp.urlaubAnspruch) emp.urlaubAnspruch = {};
+        emp.urlaubAnspruch[trackYear] = parseFloat(inp.value) || 0;
+      } else if(key === "soll"){
+        emp.soll = parseFloat(inp.value) || 0;
+      } else {
+        emp[key] = inp.value;
+      }
+      saveData();
+      if(key==="name"){ renderEmployeeSelect(); }
+      renderBalancePill(); renderTracking();
+    });
+  });
+  wrap.querySelectorAll("[data-use]").forEach(function(btn){
+    btn.addEventListener("click", function(){ DATA.activeId = btn.dataset.use; saveData(); refreshAll(); });
+  });
+  wrap.querySelectorAll("[data-del]").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      var id = btn.dataset.del;
+      if(Object.keys(DATA.employees).length<=1){ alert("Mindestens ein Mitarbeiter muss bestehen bleiben."); return; }
+      if(confirm("Mitarbeiter '"+DATA.employees[id].name+"' wirklich löschen? Alle Daten gehen verloren.")){
+        delete DATA.employees[id];
+        if(DATA.activeId===id) DATA.activeId = Object.keys(DATA.employees)[0];
+        saveData(); refreshAll();
+      }
+    });
+  });
+}
+
+document.getElementById("addEmpBtn").addEventListener("click", function(){
+  var name = document.getElementById("newEmpName").value.trim();
+  if(!name){ alert("Bitte einen Namen eingeben."); return; }
+  var soll = parseFloat(document.getElementById("newEmpSoll").value) || 8;
+  var urlaub = parseFloat(document.getElementById("newEmpUrlaub").value) || 30;
+  var id = "e"+DATA.nextId++;
+  DATA.employees[id] = {
+    name:name, soll:soll, urlaubAnspruch:{}, entries:{},
+    beruf: document.getElementById("newEmpBeruf").value.trim(),
+    geburtstag: document.getElementById("newEmpGeburtstag").value,
+    eintritt: document.getElementById("newEmpEintritt").value,
+    strasse: document.getElementById("newEmpStrasse").value.trim(),
+    plz: document.getElementById("newEmpPlz").value.trim(),
+    ort: document.getElementById("newEmpOrt").value.trim()
+  };
+  DATA.employees[id].urlaubAnspruch[new Date().getFullYear()] = urlaub;
+  DATA.activeId = id;
+  saveData();
+  ["newEmpName","newEmpBeruf","newEmpGeburtstag","newEmpEintritt","newEmpStrasse","newEmpPlz","newEmpOrt"].forEach(function(fid){ document.getElementById(fid).value = ""; });
+  document.getElementById("newEmpSoll").value = 8;
+  document.getElementById("newEmpUrlaub").value = 30;
+  refreshAll();
+});
+
+/* ---------- backup / restore ---------- */
+document.getElementById("exportBtn").addEventListener("click", function(){
+  var blob = new Blob([JSON.stringify(DATA, null, 2)], {type:"application/json"});
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  var stamp = fmtDate(new Date());
+  a.href = url; a.download = "zeitkonto-sicherung-"+stamp+".json";
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  document.getElementById("backupInfo").textContent = "Sicherung erstellt am " + new Date().toLocaleString("de-DE") + ".";
+});
+document.getElementById("importBtn").addEventListener("click", function(){
+  document.getElementById("importFile").click();
+});
+document.getElementById("importFile").addEventListener("change", function(e){
+  var file = e.target.files[0];
+  if(!file) return;
+  var reader = new FileReader();
+  reader.onload = function(){
+    try{
+      var parsed = JSON.parse(reader.result);
+      if(!parsed.employees) throw new Error("ungültiges Format");
+      if(confirm("Bestehende Daten auf diesem Gerät werden überschrieben. Fortfahren?")){
+        DATA = parsed;
+        ensureSeedEmployee();
+        saveData();
+        refreshAll();
+        alert("Daten erfolgreich wiederhergestellt.");
+      }
+    }catch(err){
+      alert("Die Datei konnte nicht gelesen werden.");
+    }
+  };
+  reader.readAsText(file);
+});
+
+/* ---------- stammdaten block for print ---------- */
+function stammdatenHtml(emp){
+  var adresse = [emp.strasse, [emp.plz, emp.ort].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  return "<b>Name:</b> "+emp.name+"<br>"+
+    "<b>Berufsbezeichnung:</b> "+(emp.beruf||"–")+"<br>"+
+    "<b>Geburtstag:</b> "+fmtDeu(emp.geburtstag)+"<br>"+
+    "<b>Eintrittsdatum:</b> "+fmtDeu(emp.eintritt)+"<br>"+
+    "<b>Anschrift:</b> "+(adresse||"–");
+}
+
+/* ---------- month PDF ---------- */
+document.getElementById("monthPdfBtn").addEventListener("click", function(){
+  var id = document.getElementById("reportEmpMonth").value;
+  var emp = DATA.employees[id];
+  var monthVal = document.getElementById("reportMonthInput").value; // YYYY-MM
+  if(!emp || !monthVal){ alert("Bitte Mitarbeiter und Monat auswählen."); return; }
+  var parts = monthVal.split("-"); var y = +parts[0], m = +parts[1]-1;
+
+  document.getElementById("printTitle").textContent = "Monatsbericht — "+MONTHS[m]+" "+y;
+  document.getElementById("printStamm").innerHTML = stammdatenHtml(emp);
+  document.getElementById("printMonthWrap").style.display = "block";
+  document.getElementById("printYearWrap").style.display = "none";
+
+  var tbody = document.querySelector("#printTable tbody");
+  tbody.innerHTML = "";
+  var n = daysInMonth(y, m);
+  var sumIst=0, sumSoll=0;
+  for(var day=1; day<=n; day++){
+    var d = new Date(y, m, day);
+    var ds = fmtDate(d);
+    var calc = dayCalc(emp, ds);
+    sumIst+=calc.ist; sumSoll+=calc.soll;
+    var entry = emp.entries[ds] || {};
+    var tr = document.createElement("tr");
+    tr.innerHTML = "<td>"+day+"."+(m+1)+". ("+WD[calc.dow]+")"+(calc.isHoliday?" – "+calc.holidayName:"")+"</td>"+
+      "<td>"+(entry.start||"–")+"</td>"+
+      "<td>"+(entry.end||"–")+"</td>"+
+      "<td>"+(entry.pause||"–")+"</td>"+
+      "<td>"+(calc.ist? calc.ist.toFixed(1).replace(".",","):"–")+"</td>"+
+      "<td>"+(calc.soll? calc.soll.toFixed(1).replace(".",","):"–")+"</td>"+
+      "<td>"+(TYPES[calc.type]||"–")+"</td>";
+    tbody.appendChild(tr);
+  }
+  var trSum = document.createElement("tr");
+  trSum.innerHTML = "<td colspan='4' style='text-align:right;font-weight:bold;'>Summe</td><td style='font-weight:bold;'>"+sumIst.toFixed(1).replace(".",",")+"</td><td style='font-weight:bold;'>"+sumSoll.toFixed(1).replace(".",",")+"</td><td></td>";
+  tbody.appendChild(trSum);
+  window.print();
+});
+
+/* ---------- year PDF ---------- */
+document.getElementById("yearPdfBtn").addEventListener("click", function(){
+  var id = document.getElementById("reportEmpYear").value;
+  var emp = DATA.employees[id];
+  var y = parseInt(document.getElementById("reportYearInput").value, 10);
+  if(!emp || !y){ alert("Bitte Mitarbeiter und Jahr auswählen."); return; }
+
+  document.getElementById("printTitle").textContent = "Jahresübersicht — "+y;
+  document.getElementById("printStamm").innerHTML = stammdatenHtml(emp);
+  document.getElementById("printMonthWrap").style.display = "none";
+  document.getElementById("printYearWrap").style.display = "block";
+
+  var anspruch = (emp.urlaubAnspruch && emp.urlaubAnspruch[y] != null) ? emp.urlaubAnspruch[y] : 30;
+  var lists = {};
+  Object.keys(TYPES).forEach(function(cat){ lists[cat] = categoryDatesInYear(emp, y, cat); });
+
+  var summary = document.getElementById("printCatSummary");
+  summary.innerHTML =
+    "<div>"+CAT_LABEL.urlaub+"<b>"+lists.urlaub.length+" / "+String(anspruch).replace(".",",")+"</b></div>"+
+    "<div>"+CAT_LABEL.krank+"<b>"+lists.krank.length+"</b></div>"+
+    "<div>"+CAT_LABEL.seminar+"<b>"+lists.seminar.length+"</b></div>"+
+    "<div>"+CAT_LABEL.schule+"<b>"+lists.schule.length+"</b></div>";
+
+  var listsWrap = document.getElementById("printCatLists");
+  listsWrap.innerHTML = "";
+  Object.keys(TYPES).forEach(function(cat){
+    var block = document.createElement("div");
+    block.style.marginTop = "12px";
+    var rows = lists[cat].map(function(item){
+      return "<tr><td>"+item.d.getDate()+". "+MONTHS[item.d.getMonth()]+"</td><td>"+WD_FULL[item.d.getDay()]+"</td></tr>";
+    }).join("");
+    block.innerHTML = "<h3 style='margin-bottom:4px;'>"+CAT_LABEL[cat]+"</h3>"+
+      (rows ? "<table><thead><tr><th>Datum</th><th>Wochentag</th></tr></thead><tbody>"+rows+"</tbody></table>" : "<p style='font-size:.85rem;color:#666;'>Keine Einträge</p>");
+    listsWrap.appendChild(block);
+  });
+  window.print();
+});
+
+/* ---------- tabs / nav ---------- */
+document.querySelectorAll(".tabs button").forEach(function(btn){
+  btn.addEventListener("click", function(){
+    document.querySelectorAll(".tabs button").forEach(function(b){b.classList.remove("active");});
+    btn.classList.add("active");
+    document.querySelectorAll(".view").forEach(function(v){v.classList.remove("active");});
+    view = btn.dataset.view;
+    document.getElementById("view-"+view).classList.add("active");
+    if(view==="tracking") renderTracking();
+    if(view==="employees") renderEmployees();
+    if(view==="backup") fillReportEmployeeSelects();
+  });
+});
+
+document.getElementById("employeeSelect").addEventListener("change", function(e){
+  DATA.activeId = e.target.value;
+  saveData();
+  refreshAll();
+});
+
+document.getElementById("prevMonth").addEventListener("click", function(){
+  trackMonth--; if(trackMonth<0){trackMonth=11; trackYear--;}
+  renderTracking();
+});
+document.getElementById("nextMonth").addEventListener("click", function(){
+  trackMonth++; if(trackMonth>11){trackMonth=0; trackYear++;}
+  renderTracking();
+});
+
+/* ---------- init ---------- */
+function refreshAll(){
+  renderEmployeeSelect();
+  renderBalancePill();
+  renderTracking();
+  renderEmployees();
+  var now = new Date();
+  document.getElementById("reportMonthInput").value = fmtDate(now).slice(0,7);
+  document.getElementById("reportYearInput").value = now.getFullYear();
+}
+refreshAll();
+
+if("serviceWorker" in navigator){
+  navigator.serviceWorker.register("sw.js").catch(function(){});
+}
+})();
+</script>
+</body>
+</html>
